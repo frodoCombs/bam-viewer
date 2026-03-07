@@ -1,0 +1,21 @@
+[package]
+name = "bam_viewer"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+crossterm = "0.28"
+ratatui = "0.29"
+
+[dependencies.noodles]
+version = "0.88"
+features = [
+    "bam",
+    "sam",
+    "fasta",
+    "bgzf",
+    "csi",
+    "core",
+]
