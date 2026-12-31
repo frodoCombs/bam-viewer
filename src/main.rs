@@ -155,6 +155,8 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         }
 
         // Horizontal scroll
+        KeyCode::Left if key.modifiers.contains(KeyModifiers::SHIFT) => app.scroll_left(10),
+        KeyCode::Right if key.modifiers.contains(KeyModifiers::SHIFT) => app.scroll_right(10),
         KeyCode::Char('h') | KeyCode::Left => app.scroll_left(1),
         KeyCode::Char('l') | KeyCode::Right => app.scroll_right(1),
         KeyCode::Char('H') => app.scroll_left(10),

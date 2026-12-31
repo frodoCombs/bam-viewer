@@ -95,7 +95,7 @@ pub fn cigar_to_aligned_bases(
     cigar: &[(CigarOp, usize)],
     read_seq: &[u8],
     ref_seq: Option<&[u8]>,
-    ref_offset: usize, // ref_start - viewport_start
+    ref_offset: usize, // 0-based index into `ref_seq` of the read's first aligned base
 ) -> Vec<AlignedBase> {
     let mut result = Vec::new();
     let mut read_pos: usize = 0;
@@ -130,7 +130,14 @@ pub fn cigar_to_aligned_bases(
                     .get(read_pos..read_pos + len)
                     .unwrap_or(&[])
                     .to_vec();
-                result.push(AlignedBase::Insertion(inserted));
+                // Insertions consume no reference positions, so they must not
+                // take up a column of their own (that would shift every later
+                // base out of alignment). Instead, mark the reference position
+                // just before the insertion. If the read starts with an
+                // insertion there is no such column, so nothing is drawn.
+                if result.pop().is_some() {
+                    result.push(AlignedBase::Insertion(inserted));
+                }
                 read_pos += len;
             }
             CigarOp::Deletion | CigarOp::Skip => {
@@ -160,4 +167,48 @@ pub enum CigarOp {
     Pad,        // P
     SeqMatch,   // =
     SeqMismatch, // X
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn insertion_does_not_shift_later_bases() {
+        // 3M2I3M: 8 read bases, but only 6 reference positions.
+        let cigar = [
+            (CigarOp::Match, 3),
+            (CigarOp::Insertion, 2),
+            (CigarOp::Match, 3),
+        ];
+        let reference = b"ACGTAC";
+        let read = b"ACGNNTAG"; // last base mismatches (G vs C)
+        let bases = cigar_to_aligned_bases(&cigar, read, Some(reference), 0);
+
+        assert_eq!(bases.len(), 6, "one entry per reference position");
+        assert!(matches!(bases[0], AlignedBase::Match(b'A')));
+        assert!(matches!(bases[1], AlignedBase::Match(b'C')));
+        assert!(matches!(&bases[2], AlignedBase::Insertion(ins) if ins == b"NN"));
+        assert!(matches!(bases[3], AlignedBase::Match(b'T')));
+        assert!(matches!(bases[4], AlignedBase::Match(b'A')));
+        assert!(matches!(bases[5], AlignedBase::Mismatch(b'G', b'C')));
+    }
+
+    #[test]
+    fn leading_insertion_is_dropped() {
+        let cigar = [(CigarOp::Insertion, 1), (CigarOp::Match, 2)];
+        let bases = cigar_to_aligned_bases(&cigar, b"TAC", Some(b"AC"), 0);
+        assert_eq!(bases.len(), 2);
+        assert!(matches!(bases[0], AlignedBase::Match(b'A')));
+    }
+
+    #[test]
+    fn ref_offset_selects_correct_reference_bases() {
+        // Read aligned at 0-based position 4 of the chromosome.
+        let reference = b"GGGGACGT";
+        let bases = cigar_to_aligned_bases(&[(CigarOp::Match, 4)], b"ACGA", Some(reference), 4);
+        assert!(matches!(bases[0], AlignedBase::Match(b'A')));
+        assert!(matches!(bases[2], AlignedBase::Match(b'G')));
+        assert!(matches!(bases[3], AlignedBase::Mismatch(b'A', b'T')));
+    }
 }

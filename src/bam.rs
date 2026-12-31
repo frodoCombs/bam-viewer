@@ -122,24 +122,12 @@ impl BamReader {
                 cigar_ops.push((kind, op.len()));
             }
 
-            // ref_offset: how many bases into the ref slice does this read start?
-            // alignment_start is 1-based, start is 1-based viewport start
-            let ref_offset = if alignment_start >= start {
-                alignment_start - start
-            } else {
-                0
-            };
-
-            let ref_slice = ref_seq.map(|r| {
-                // ref_seq covers the whole chromosome, 0-indexed
-                // We need ref bases starting at (start - 1) in 0-based
-                let chr_offset = start.saturating_sub(1);
-                if chr_offset < r.len() {
-                    &r[chr_offset..]
-                } else {
-                    &r[r.len()..]
-                }
-            });
+            // `ref_seq` covers the whole chromosome (0-based), so the read's
+            // first aligned base lines up with index `alignment_start - 1`.
+            // Using the whole chromosome keeps reads that begin before the
+            // viewport compared against the correct reference bases.
+            let ref_offset = alignment_start - 1;
+            let ref_slice = ref_seq;
 
             let bases = cigar_to_aligned_bases(
                 &cigar_ops,
